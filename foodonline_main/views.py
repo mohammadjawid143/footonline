@@ -1,5 +1,5 @@
 from django.shortcuts import render
-from django.http import HttpResponse
+from marketplace.views import restaurants
 
 def home(request):
-    return render(request, 'home.html')
+    return render(request,'home.html',{'featured':restaurants().order_by('-created_at')[:6]})

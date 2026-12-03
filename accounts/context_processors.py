@@ -1,7 +1,4 @@
 from vendor.models import Vendor
+
 def get_vendor(request):
-    try:
-        vendor = Vendor.objects.get(user=request.user)
-    except:
-        vendor = None
-    return dict(vendor=vendor)
+    return {'vendor': Vendor.objects.filter(user=request.user).select_related('user_profile').first() if request.user.is_authenticated else None}

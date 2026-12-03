@@ -1,43 +1,37 @@
 from django import forms
+from django.contrib.auth.password_validation import validate_password
 from .models import User, UserProfile
 from .validators import allow_only_images_validator
 
 class UserForm(forms.ModelForm):
-    password = forms.CharField(widget=forms.PasswordInput())
-    confirm_password = forms.CharField(widget=forms.PasswordInput())
-
+    password = forms.CharField(widget=forms.PasswordInput)
+    confirm_password = forms.CharField(widget=forms.PasswordInput)
     class Meta:
         model = User
         fields = ['first_name', 'last_name', 'username', 'email', 'password']
-
+    def clean_email(self):
+        email = self.cleaned_data['email'].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError('This email is already registered.')
+        return email
     def clean(self):
-        cleaned_data = super(UserForm, self).clean()
-        password = cleaned_data.get("password")
-        confirm_password = cleaned_data.get("confirm_password")
+        data = super().clean()
+        password = data.get('password')
+        if password and password != data.get('confirm_password'):
+            self.add_error('confirm_password', 'Passwords do not match.')
+        if password:
+            candidate = User(**{k: data.get(k, '') for k in ('first_name','last_name','username','email')})
+            try:
+                validate_password(password, candidate)
+            except forms.ValidationError as exc:
+                self.add_error('password', exc)
+        return data
 
-        if password != confirm_password:
-            raise forms.ValidationError("Passwords does not match!!!!!")
-        
-        
 class UserProfileForm(forms.ModelForm):
-    address = forms.CharField(widget=forms.TextInput(attrs={ 'placeholder' : 'Start typing', 'required' : 'required'}))
-    profile_picture = forms.FileField(widget=forms.FileInput(attrs={'class': 'btn btn-info'}), validators=[allow_only_images_validator])
-    cover_photo = forms.FileField(widget=forms.FileInput(attrs={'class': 'btn btn-info'}), validators=[allow_only_images_validator])
-
-
-    # # first solution for making readonly mode
-    # latitude = forms.CharField(widget=forms.TextInput(attrs={'readonly': 'readonly'}))
-    # longitude = forms.CharField(widget=forms.TextInput(attrs={'readonly': 'readonly'}))
-
+    profile_picture = forms.ImageField(required=False, validators=[allow_only_images_validator])
+    cover_photo = forms.ImageField(required=False, validators=[allow_only_images_validator])
+    latitude = forms.DecimalField(required=False, min_value=-90, max_value=90, max_digits=9, decimal_places=6)
+    longitude = forms.DecimalField(required=False, min_value=-180, max_value=180, max_digits=9, decimal_places=6)
     class Meta:
         model = UserProfile
-        fields = [
-            'profile_picture', 'cover_photo', 'address', 'country', 'state', 'city', 'pin_code', 'latitude', 'longitude',
-        ]
-        
-    def __init__(self, *args, **kwargs):
-        super(UserProfileForm, self).__init__(*args, **kwargs)
-        for field in self.fields:
-            if field == 'latitude' or 'longitude':
-                self.fields[field].widget.attrs['readonly'] = 'readonly'
-        
+        fields = ['profile_picture', 'cover_photo', 'address', 'country', 'state', 'city', 'pin_code', 'latitude', 'longitude']

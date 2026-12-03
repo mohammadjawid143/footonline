@@ -17,10 +17,18 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 from . import views
+from vendor.views import private_license
+from django.http import Http404
+
+def block_legacy_license(request, name):
+    raise Http404
 from django.conf import settings
 from django.conf.urls.static import static
 
 urlpatterns = [
+    path('private-license/<path:name>', private_license, name='private_license'),
+    path('media/vendor/license/<path:name>', block_legacy_license),
+    path('marketplace/', include('marketplace.urls')),
     path('admin/', admin.site.urls),
     path('', views.home, name='home'),
     path('', include('accounts.urls')),

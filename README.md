@@ -1,378 +1,150 @@
 # 🍔 FoodOnline — Multi-Vendor Food Marketplace
 
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![Django](https://img.shields.io/badge/Django-5.2.4-092E20?style=for-the-badge&logo=django&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![Status](https://img.shields.io/badge/Status-In_Development-orange?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-5.2_LTS-092E20?logo=django&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-supported-316192?logo=postgresql&logoColor=white)
+![Status](https://img.shields.io/badge/Status-development-orange)
 
-## 📖 Overview
+FoodOnline is a Django marketplace connecting customers with independently managed restaurant menus. This revised development version includes customer and vendor registration, approval, menu management, public restaurant discovery, a cart and multi-vendor checkout with cash on delivery.
 
-**FoodOnline** is a multi-vendor food marketplace web application built with Django and PostgreSQL, designed to connect restaurants, food vendors, and customers through a centralized platform.
+## Features
 
-The application provides a foundation for an online food ordering ecosystem, featuring custom user authentication, role-based dashboards, restaurant registration, vendor approval, and dynamic food menu management.
+- Custom email-based authentication, separate activation and password reset tokens, role-based dashboards, password change, and account profile settings.
+- Restaurant registration, private license storage, administrative approval, and vendor-specific menu management.
+- Public listings and restaurant search by name, food or city; only active approved restaurants and available foods are orderable.
+- Customer cart with quantity updates and removal; server-calculated prices and review of changes before checkout.
+- Transactional checkout that creates one order plus restaurant-specific suborders, preserves item prices, and prevents replay of the same checkout key.
+- Customer order history and restaurant order management with restricted status transitions.
+- Cash on delivery only; no real online payment, delivery provider, tax or fee calculation is implemented.
+- Django admin, migration files, automated regression tests and GitHub Actions configuration.
 
-The project follows Django's Model-View-Template (MVT) architecture with modular applications and environment-based configuration.
-
-## ✨ Key Features
-
-### 🔐 Authentication & Authorization
-
-- Custom user model with email-based authentication
-- Separate customer and vendor registration
-- Role-based access control
-- Token-based email verification
-- Password recovery and reset
-- Session-based authentication
-- Role-specific dashboards
-
-### 🏪 Vendor Management
-
-- Restaurant and vendor registration
-- Restaurant license upload
-- Administrator-controlled vendor approval
-- Dedicated vendor dashboard
-- Restaurant profile management
-- Profile pictures and cover photos
-- Address and location data management
-
-### 🍕 Menu Management
-
-- Dynamic menu builder
-- Create, update, and delete food categories
-- Create, update, and delete food items
-- Food images and descriptions
-- Price management
-- Food availability management
-- Automatic slug generation
-- Vendor-associated food menus
-
-### 👤 Customer Management
-
-- Customer registration and authentication
-- Email account activation
-- Dedicated customer dashboard
-- Customer profile data
-- Password recovery
-
-### ⚙️ Administration
-
-- Django administration panel
-- User and vendor management
-- Restaurant approval management
-- Food category and item management
-- Administrative search and filtering
-
-## 🛠️ Technology Stack
-
-| Technology | Purpose |
-|---|---|
-| Python | Backend programming |
-| Django 5.2.4 | Web framework |
-| PostgreSQL | Relational database |
-| HTML5 | Frontend structure |
-| CSS3 | Styling |
-| JavaScript | Client-side interactions |
-| Django ORM | Database operations |
-| Django Templates | Server-side rendering |
-| Python Decouple | Environment configuration |
-| Pillow | Image handling |
-| SMTP | Email communication |
-| Git & GitHub | Version control |
-
-## 🏗️ System Architecture
-
-The project uses Django's MVT architecture to separate business logic, database models, and presentation.
+## Architecture
 
 ```text
-                Client / Browser
-                       |
-                       v
-                 Django URLs
-                       |
-                       v
-                 Django Views
-                       |
-          +------------+------------+
-          |                         |
-          v                         v
-    Django Templates          Django ORM
-          |                         |
-          v                         v
-      HTML Response             PostgreSQL
+accounts/          Authentication, profile, roles and email
+vendor/            Restaurant registration, approval and private licenses
+menu/              Food and category models, constraints and forms
+marketplace/       Public discovery, cart, checkout, order history and status
+foodonline_main/   Django settings, URL routing, canonical static assets
+templates/         Server-rendered HTML
 ```
-
-## 📂 Project Structure
-
-```text
-footonline/
-│
-├── .github/
-│   └── workflows/
-│
-├── accounts/           # Authentication and user profiles
-├── vendor/             # Restaurant and vendor management
-├── menu/               # Food categories and items
-│
-├── foodonline_main/    # Main project configuration
-├── templates/          # HTML templates
-├── static/             # Static assets
-│
-├── .env-sample         # Environment configuration sample
-├── .gitignore
-└── manage.py           # Django management commands
-```
-
-### Application Modules
-
-| Module | Responsibility |
-|---|---|
-| `accounts` | Registration, authentication, user roles and profiles |
-| `vendor` | Restaurant registration, profiles and menu operations |
-| `menu` | Food categories and food item models |
-| `foodonline_main` | Project settings and URL routing |
-| `templates` | Application presentation layer |
-
-## 🗄️ Database Design
-
-The main database entities include:
-
-- **User** — authentication, personal information and roles.
-- **UserProfile** — profile images, address and location information.
-- **Vendor** — restaurant details, license and approval status.
-- **Category** — vendor-associated food categories.
-- **FoodItem** — food details, images, prices and availability.
-
-### Entity Relationships
 
 ```mermaid
 erDiagram
     USER ||--o| USER_PROFILE : has
     USER ||--o| VENDOR : owns
-    USER_PROFILE ||--o| VENDOR : describes
     VENDOR ||--o{ CATEGORY : manages
-    VENDOR ||--o{ FOOD_ITEM : provides
     CATEGORY ||--o{ FOOD_ITEM : contains
+    USER ||--o{ CART_ITEM : adds
+    FOOD_ITEM ||--o{ CART_ITEM : references
+    USER ||--o{ ORDER : places
+    ORDER ||--|{ VENDOR_ORDER : splits_into
+    VENDOR ||--o{ VENDOR_ORDER : fulfills
+    VENDOR_ORDER ||--|{ ORDER_ITEM : contains
 ```
 
-## 🚀 Getting Started
+## Local installation
 
-Follow the instructions below to configure the project for local development.
-
-### Prerequisites
-
-Make sure the following tools are installed:
-
-- Python 3.10 or higher
-- PostgreSQL
-- pip
-- Git
-
-### 1. Clone the Repository
+Use Python 3.11–3.13. Django 5.2 supports Python 3.10+, but the CI matrix targets the versions above. A fresh installation can use SQLite without configuring PostgreSQL.
 
 ```bash
-git clone https://github.com/mohammadjawid143/footonline.git
-cd footonline
+python -m venv .venv
 ```
 
-### 2. Create a Virtual Environment
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+Copy-Item .env-sample .env
+```
+
+Linux/macOS:
 
 ```bash
-python -m venv venv
+source .venv/bin/activate
+cp .env-sample .env
 ```
-
-**Windows:**
 
 ```bash
-venv\Scripts\activate
-```
-
-**Linux / macOS:**
-
-```bash
-source venv/bin/activate
-```
-
-### 3. Install Dependencies
-
-Install the core project dependencies:
-
-```bash
-pip install Django==5.2.4 python-decouple Pillow psycopg2-binary
-```
-
-### 4. Configure PostgreSQL
-
-Create a PostgreSQL database for the application.
-
-```sql
-CREATE DATABASE foodonline;
-```
-
-Make sure your PostgreSQL user has the required permissions to access and modify the database.
-
-### 5. Configure Environment Variables
-
-Create a `.env` file in the project root, next to `manage.py`.
-
-```env
-SECRET_KEY=your-django-secret-key
-DEBUG=True
-
-DB_NAME=foodonline
-DB_USER=postgres
-DB_PASSWORD=your-database-password
-DB_HOST=localhost
-
-EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-EMAIL_HOST=smtp.gmail.com
-EMAIL_HOST_USER=your-email@gmail.com
-DJANGO_EMAIL_HOST_PASSWORD=your-app-password
-DEFAULT_FROM_EMAIL=your-email@gmail.com
-```
-
-Use your own database credentials and email provider settings.
-
-For local development without sending real emails, you can use the console email backend:
-
-```env
-EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
-```
-
-Keep the remaining required email configuration variables defined.
-
-**Important:** Never commit your `.env` file or sensitive credentials to version control.
-
-### 6. Apply Database Migrations
-
-```bash
+python -m pip install -r requirements.txt
+python manage.py check
 python manage.py migrate
-```
-
-### 7. Create a Superuser
-
-```bash
 python manage.py createsuperuser
-```
-
-### 8. Run the Development Server
-
-```bash
 python manage.py runserver
 ```
 
-Open the application in your browser:
+- Site: http://127.0.0.1:8000/
+- Admin: http://127.0.0.1:8000/admin/
+- Marketplace: http://127.0.0.1:8000/marketplace/
 
-- Application: http://127.0.0.1:8000/
-- Admin panel: http://127.0.0.1:8000/admin/
+The default development mail backend prints activation and password reset links in the terminal. Open the link to activate a registered account. To send real emails, configure SMTP credentials in `.env`.
 
-## 🔗 Main Application Routes
+## PostgreSQL
 
-| Route | Description |
-|---|---|
-| `/` | Home page |
-| `/registerUser/` | Customer registration |
-| `/registerVendor/` | Restaurant registration |
-| `/login/` | User login |
-| `/logout/` | User logout |
-| `/myAccount/` | Role-based account redirection |
-| `/customerDashboard/` | Customer dashboard |
-| `/vendorDashboard/` | Vendor dashboard |
-| `/vendor/profile/` | Restaurant profile |
-| `/vendor/menu-builer/` | Food menu builder |
-| `/forgot_password/` | Password recovery |
-| `/admin/` | Administration panel |
+For a real multi-user deployment use PostgreSQL, as SQLite does not provide the same row-level locking guarantees. Create the database and configure:
 
-## 🔒 Security & Configuration
+```dotenv
+DB_ENGINE=postgresql
+DB_NAME=foodonline
+DB_USER=foodonline
+DB_PASSWORD=your-password
+DB_HOST=localhost
+DB_PORT=5432
+```
 
-The application incorporates several Django security mechanisms:
+Keep `.env`, private uploads and database backups out of Git. Set a strong random `SECRET_KEY`, `DEBUG=False`, allowed hosts, HTTPS and trusted origins before deployment.
 
-- Password hashing
-- CSRF protection
-- Authentication middleware
-- Role-based view restrictions
-- Token-based account activation
-- Environment-based credential management
+## Try the complete local flow
 
-Additional object-level authorization, production configuration, and security testing are recommended before public deployment.
+1. Register a restaurant with a valid PNG/JPEG license and activate its account using the console email link.
+2. In Django admin, approve the restaurant (`Vendor.is_approved`).
+3. Sign in as the vendor and create a category and at least one food item.
+4. Register and activate a separate customer account.
+5. Search the marketplace, add food to the cart, adjust quantities and complete checkout with a delivery address.
+6. Sign in as the vendor to update the suborder through Accepted → Preparing → Ready → Dispatched → Delivered.
+7. As the customer, open order history to see each restaurant's status.
 
-## 🧪 Testing
+`CURRENCY_CODE` defaults to `USD`; choose the applicable currency before placing orders. Order prices and currency are preserved in history. The demo has no separate delivery fees or taxes.
 
-Run Django's system checks:
+## Upgrading an existing installation
+
+Back up your database and public media first. Do **not** delete existing migrations. The revised code includes new migrations for account, menu, license storage and order tables. Existing data with case-insensitive duplicate email addresses or category names, non-positive food prices or cross-vendor category relationships must be corrected before migrating. The migration will stop with an explicit error instead of silently changing data.
+
+Existing vendor license files must be moved from `media/vendor/license/` to `private_media/vendor/license/` before switching to the new storage; keep their relative names unchanged. For example, on a local Linux system, after backing up:
+
+```bash
+mkdir -p private_media/vendor/license
+cp -a media/vendor/license/. private_media/vendor/license/
+```
+
+Verify that each license opens via the authenticated vendor/admin route, then remove the legacy public copies and ensure the web server never serves private files. A Django development URL blocks the old public path, but an external static file server needs its own configuration.
+
+Previously active users are marked email-verified by migration. Previously inactive accounts cannot be distinguished from manually suspended accounts by old data alone; audit their `email_verified` flags before allowing activation links in an existing production database. Old activation tokens are intentionally invalidated; use Resend activation.
+
+## Tests and deployment
 
 ```bash
 python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py migrate
+python manage.py test --verbosity 2
+python manage.py collectstatic --noinput
+python manage.py check --deploy
 ```
 
-Run the Django test runner:
+The test suite covers activation, password validation/reset, tenant isolation, POST and CSRF checks, restaurant approval, cart privacy, order price snapshots, checkout replay and valid order transitions. CI is configured to run checks on Python 3.11–3.13. This revision was statically checked for Python syntax; Django runtime tests could not be run in the editing environment because Django was unavailable and package installation was blocked by network access. Run the commands above before production use.
 
-```bash
-python manage.py test
-```
+The included IP throttling uses Django's default local-memory cache; use a shared cache and trustworthy reverse-proxy configuration in multi-worker production. Set secure HTTPS configuration, private storage permissions, database backups and appropriate logging. Serving user uploads on a separate media origin is recommended.
 
-## 🗺️ Development Roadmap
+## Remaining production work
 
-### Implemented
+- Payment gateway integration with verified webhooks, refund and settlement handling.
+- Delivery zones, opening hours, tax, delivery fee and currency-specific rounding rules.
+- Reviews/ratings, promotions, notifications, and inventory.
+- Production monitoring, distributed throttling, accessibility/browser tests and PostgreSQL concurrency tests.
 
-- [x] Custom authentication system
-- [x] Customer and vendor registration
-- [x] Email verification
-- [x] Password recovery
-- [x] Role-based dashboards
-- [x] Restaurant registration and approval data
-- [x] Vendor profile management
-- [x] Food category management
-- [x] Food item management
-- [x] PostgreSQL integration
+## Author
 
-### Proposed Enhancements
+[Mohammad Jawid](https://github.com/mohammadjawid143) · [Original repository](https://github.com/mohammadjawid143/footonline)
 
-- [ ] Public restaurant marketplace
-- [ ] Restaurant and food search
-- [ ] Location-based restaurant discovery
-- [ ] Shopping cart
-- [ ] Checkout system
-- [ ] Online payment integration
-- [ ] Order management
-- [ ] Real-time order tracking
-- [ ] Restaurant ratings and reviews
-- [ ] REST API with Django REST Framework
-- [ ] Automated test coverage
-- [ ] Docker containerization
-- [ ] Production deployment
-
-## 🤝 Contributing
-
-Feedback, suggestions, and improvements are welcome.
-
-1. Fork the repository.
-2. Create a feature branch.
-3. Commit your changes.
-4. Push your branch.
-5. Open a pull request.
-
-```bash
-git checkout -b feature/new-feature
-git add .
-git commit -m "Add new feature"
-git push origin feature/new-feature
-```
-
-## 👨‍💻 Author
-
-**Mohammad Jawid**
-
-- GitHub: [@mohammadjawid143](https://github.com/mohammadjawid143)
-- Repository: [FoodOnline](https://github.com/mohammadjawid143/footonline)
-
-## 📄 License
-
-A license has not yet been specified for this repository.
-
-## ⭐ Support
-
-If you find this project useful or interesting, consider giving the repository a star on GitHub.
-
----
-
-**Built with Python, Django and PostgreSQL.**
+No project license was provided in the source archive.

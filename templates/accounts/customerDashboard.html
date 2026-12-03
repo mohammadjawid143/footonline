@@ -1,12 +1,1 @@
-{% extends "base.html" %}
-
-
-
-{% block content%}
-
-    <h1> welcome {{user.username}}</h1>
-    <h1> This is a {{user.get_role}}</h1>
-
-    {% include "includes/alerts.html" %}
-
-{% endblock content%}
+{% extends 'base.html' %}{% block content %}<main class="container market-page"><div class="row"><aside class="col-sm-3">{% include 'includes/c_sidebar.html' %}</aside><section class="col-sm-9"><h1>Welcome, {{ user.first_name }}</h1>{% include 'includes/alerts.html' %}<h2>Recent orders</h2>{% for order in orders %}<p><a href="{% url 'order_detail' order.pk %}">Order #{{ order.pk }}</a> — {{ order.currency }} {{ order.total }}</p>{% empty %}<p>No orders yet.</p>{% endfor %}<a class="btn btn-danger" href="{% url 'marketplace' %}">Browse restaurants</a></section></div></main>{% endblock %}

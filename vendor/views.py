@@ -1,189 +1,108 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .forms import VenderForm
-from accounts.forms import UserProfileForm
-
-from .models import Vendor
-from accounts.models import UserProfile
+from django.http import FileResponse, Http404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
-from accounts.views import check_role_customer, check_role_vendor
-from menu.models import Category, FoodItem 
+from django.views.decorators.http import require_POST
+from django.db import transaction, IntegrityError
+from .forms import VenderForm
+from accounts.forms import UserProfileForm
+from .models import Vendor
+from accounts.models import UserProfile
+from accounts.views import check_role_vendor
+from menu.models import Category, FoodItem
 from menu.forms import Form, FoodItemForm
-from django.template.defaultfilters import slugify
 
-def get_vendor(request):
-    vendor = Vendor.objects.get(user=request.user)
-    return vendor
-# Create your views here.
-@login_required(login_url='login')
+
+def get_vendor(request): return get_object_or_404(Vendor, user=request.user)
+
+@login_required
 @user_passes_test(check_role_vendor)
 def vprofile(request):
-    profile = get_object_or_404(UserProfile, user=request.user)
-    vendor = get_object_or_404(Vendor, user=request.user)
-    
+    vendor = get_vendor(request)
+    profile = vendor.user_profile
+    profile_form = UserProfileForm(request.POST if request.method == 'POST' else None, request.FILES or None, instance=profile)
+    vendor_form = VenderForm(request.POST if request.method == 'POST' else None, request.FILES or None, instance=vendor)
     if request.method == 'POST':
-        profile_form = UserProfileForm(request.POST, request.FILES, instance=profile)
-        vendor_form = VenderForm(request.POST, request.FILES, instance=vendor)
-        if profile_form.is_valid() and vendor_form.is_valid():
-            profile_form.save()
-            vendor_form.save()
+        profile_valid, vendor_valid = profile_form.is_valid(), vendor_form.is_valid()
+        if profile_valid and vendor_valid:
+            with transaction.atomic():
+                profile_form.save()
+                if 'vendor_license' in vendor_form.changed_data or 'vendor_name' in vendor_form.changed_data:
+                    vendor_form.instance.is_approved = False
+                vendor_form.save()
             messages.success(request, 'Settings updated.')
             return redirect('vprofile')
-        else:
-            print(profile_form.errors)
-            print(vendor_form.errors)
-            
-    else:
-        profile_form = UserProfileForm(instance=profile)
-        vendor_form = VenderForm(instance=vendor)
-        
-    context = {
-        'profile_form': profile_form,
-        'vendor_form': vendor_form,
-        'profile': profile,
-        'vendor': vendor,        
-    }
-    
-    return render(request, 'vendor/vprofile.html', context)
+    return render(request,'vendor/vprofile.html',locals())
 
-@login_required(login_url='login')
+@login_required
+def private_license(request, name):
+    qs = Vendor.objects.filter(vendor_license=name)
+    if not (request.user.is_staff and request.user.is_admin): qs = qs.filter(user=request.user)
+    vendor = get_object_or_404(qs)
+    try:
+        response = FileResponse(vendor.vendor_license.open('rb'), as_attachment=True)
+    except FileNotFoundError: raise Http404
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+@login_required
 @user_passes_test(check_role_vendor)
 def menu_builder(request):
-    vendor = get_vendor(request)
-    categories = Category.objects.filter(vendor=vendor).order_by('create_at')
-    
-    context = {
-        'categories': categories,
-        
-    }
-    return render(request, 'vendor/menu_builder.html', context)
+    categories = Category.objects.filter(vendor=get_vendor(request)).order_by('create_at')
+    return render(request,'vendor/menu_builder.html',{'categories':categories})
 
-@login_required(login_url='login')
+@login_required
 @user_passes_test(check_role_vendor)
-def fooditems_by_category(request, pk=None):
+def fooditems_by_category(request, pk):
     vendor = get_vendor(request)
-    category = get_object_or_404(Category, pk=pk)
+    category = get_object_or_404(Category, pk=pk, vendor=vendor)
     fooditems = FoodItem.objects.filter(vendor=vendor, category=category)
-    context = {
-        'fooditems': fooditems,
-        'category': category,
-    }
-    
-    return render(request, 'vendor/fooditems_by_category.html', context)
-@login_required(login_url='login')
-@user_passes_test(check_role_vendor)
-def add_category(request):
-    if request.method == 'POST':
-        form = Form(request.POST)
-        if form.is_valid():
-            category_name = form.cleaned_data['Category_name']
-            category = form.save(commit=False)
-            category.vendor = get_vendor(request)
-            category.slug = slugify(category_name)
-            form.save()
-            messages.success(request, "Categoty added successfully")
-            return redirect('menu_builder')
-        else:
-            print(form.errors)
-        
-    else:
-        form = Form()
-    context = {
-        'form' : form,
-    }
-    return render(request, 'vendor/add_category.html', context)
+    return render(request,'vendor/fooditems_by_category.html',{'category':category,'fooditems':fooditems})
 
-@login_required(login_url='login')
-@user_passes_test(check_role_vendor)
-def edit_category(request, pk=None):
-    category = get_object_or_404(Category, pk=pk)
-    if request.method == 'POST':
-        form = Form(request.POST, instance=category)
-        if form.is_valid():
-            category_name = form.cleaned_data['Category_name']
-            category = form.save(commit=False)
-            category.vendor = get_vendor(request)
-            category.slug = slugify(category_name)
-            form.save()
-            messages.success(request, "Categoty Update successfully")
-            return redirect('menu_builder')
-        else:
-            print(form.errors)
-        
-    else:
-        form = Form( instance=category)
-    context = {
-        'form' : form,
-        'category' : category,
-    }
-    
-    return render(request, 'vendor/edit_category.html' , context)
 
-@login_required(login_url='login')
+def _save(request, pk, model, form_class, template):
+    vendor = get_vendor(request)
+    instance = get_object_or_404(model,pk=pk,vendor=vendor) if pk is not None else None
+    form = form_class(request.POST if request.method == 'POST' else None, request.FILES or None, instance=instance,vendor=vendor)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            with transaction.atomic(): obj = form.save()
+        except IntegrityError: form.add_error(None,'Conflicting data. Please try another name.')
+        else:
+            messages.success(request,'Saved successfully.')
+            return redirect('fooditems_by_category', obj.category_id) if model is FoodItem else redirect('menu_builder')
+    return render(request, template, {'form':form,'category':instance if model is Category else None,'food':instance if model is FoodItem else None})
+
+@login_required
 @user_passes_test(check_role_vendor)
-def delete_category(request, pk=None):
-    category = get_object_or_404(Category, pk=pk)
-    category.delete()
-    messages.success(request, "Categoty has been deleted successfully")
+def add_category(request): return _save(request,None,Category,Form,'vendor/add_category.html')
+
+@login_required
+@user_passes_test(check_role_vendor)
+def edit_category(request,pk): return _save(request,pk,Category,Form,'vendor/edit_category.html')
+
+@login_required
+@user_passes_test(check_role_vendor)
+@require_POST
+def delete_category(request,pk):
+    get_object_or_404(Category,pk=pk,vendor=get_vendor(request)).delete()
+    messages.success(request,'Category deleted.')
     return redirect('menu_builder')
 
-@login_required(login_url='login')
+@login_required
 @user_passes_test(check_role_vendor)
-def add_food(request):
-    if request.method == 'POST':
-        form = FoodItemForm(request.POST, request.FILES)
-        if form.is_valid():
-            foodtitle = form.cleaned_data['food_title']
-            food = form.save(commit=False)
-            food.vendor = get_vendor(request)
-            food.slug = slugify(foodtitle)
-            form.save()
-            messages.success(request, "Food added successfully")
-            return redirect('fooditems_by_category', food.category_id)
-        else:
-            print(form.errors)
-    else:
-        form = FoodItemForm()
-        # modify this form
-        form.fields['category'].queryset = Category.objects.filter(vendor=get_vendor(request))
-    context = {
-        'form': form,
-    }
-    return render(request, 'vendor/add_food.html', context)
+def add_food(request): return _save(request,None,FoodItem,FoodItemForm,'vendor/add_food.html')
 
-
-
-@login_required(login_url='login')
+@login_required
 @user_passes_test(check_role_vendor)
-def edit_food(request, pk=None):
-    food = get_object_or_404(FoodItem, pk=pk)
-    if request.method == 'POST':
-        form = FoodItemForm(request.POST,request.FILES, instance=food)
-        if form.is_valid():
-            foodtitle = form.cleaned_data['food_title']
-            food = form.save(commit=False)
-            food.vendor = get_vendor(request)
-            food.slug = slugify(foodtitle)
-            form.save()
-            messages.success(request, "FoodItem  Update successfully")
-            return redirect('fooditems_by_category', food.category_id)
-        else:
-            print(form.errors)
-        
-    else:
-        form = FoodItemForm( instance=food)
-        form.fields['category'].queryset = Category.objects.filter(vendor=get_vendor(request))
-    context = {
-        'form' : form,
-        'food' : food,
-    }
-    
-    return render(request, 'vendor/edit_food.html' , context)
+def edit_food(request,pk): return _save(request,pk,FoodItem,FoodItemForm,'vendor/edit_food.html')
 
-@login_required(login_url='login')
+@login_required
 @user_passes_test(check_role_vendor)
-def delete_food(request, pk=None):
-    food = get_object_or_404(FoodItem, pk=pk)
+@require_POST
+def delete_food(request,pk):
+    food = get_object_or_404(FoodItem,pk=pk,vendor=get_vendor(request))
+    category_id = food.category_id
     food.delete()
-    messages.success(request, "Food has been deleted successfully")
-    return redirect('menu_builder')
+    messages.success(request,'Food deleted.')
+    return redirect('fooditems_by_category', category_id)

@@ -3,7 +3,6 @@ from . import views
 
 
 urlpatterns = [
-    path('', views.myAccount),
     path('registerUser/', views.registerUser, name='registerUser'),
     path('registerVendor/', views.registerVendor, name='registerVendor'),
     path('login/', views.login, name='login'),
@@ -17,6 +16,9 @@ urlpatterns = [
     path('reset_password_validate/<uidb64>/<token>', views.reset_password_validate, name='reset_password_validate'),
     path('reset_password/', views.reset_password, name='reset_password'),
 
+    path('resend-activation/', views.resend_activation, name='resend_activation'),
+    path('change-password/', views.change_password, name='change_password'),
+    path('profile/', views.customer_profile, name='customer_profile'),
     path('vendor/', include('vendor.urls'))
 
 ]
