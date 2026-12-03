@@ -84,7 +84,20 @@ class MarketplaceTests(TestCase):
         response=self.client.post(reverse('edit_food',args=[self.foods[0].pk]),{'category':self.categories[1].pk,'food_title':'Pizza','price':'10','is_available':'on'})
         self.assertEqual(response.status_code,200)
         self.foods[0].refresh_from_db(); self.assertEqual(self.foods[0].category_id,self.categories[0].pk)
+        self.assertEqual(self.foods[0].price, Decimal('12.50'))
     def test_license_not_public(self):
         self.assertEqual(self.client.get('/media/vendor/license/first.png').status_code,404)
         self.client.force_login(self.sellers[1])
         self.assertEqual(self.client.get(reverse('private_license',kwargs={'name':'vendor/license/first.png'})).status_code,404)
+
+    def test_vendor_can_update_own_food(self):
+        self.client.force_login(self.sellers[0])
+        food = self.foods[0]
+        response = self.client.post(reverse('edit_food', args=[food.pk]), {
+            'category': self.categories[0].pk, 'food_title': 'Updated pizza',
+            'price': '15.00', 'is_available': 'on',
+        })
+        self.assertRedirects(response, reverse('fooditems_by_category', args=[self.categories[0].pk]))
+        food.refresh_from_db()
+        self.assertEqual(food.food_title, 'Updated pizza')
+        self.assertEqual(food.price, Decimal('15.00'))
